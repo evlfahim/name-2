@@ -39,5 +39,5 @@ Keep the game engine (room state machine, stroke sync, scoring, chat) in a frame
 - [x] 10. Write the README: how to run locally, how to configure rooms, and how to turn the core into a plugin (npm package + React component + server export)
 - [x] 11. Restrict room:start/round:next/game:reset to the host and validate room:join payloads (empty name, invalid code) with explicit error events the client surfaces
 - [x] 12. Stop re-sending full strokes/chat on every room:update; send only deltas and have the client merge by id
-- [ ] 13. Arm the client timer from server-provided round-end timestamp instead of Date.now()
+- [x] 13. Arm the client timer from server-provided round-end timestamp instead of Date.now()
 - [ ] 14. Add a committed e2e/integration script (and at least one client UI test) covering join, drawing, guessing, scoring, and leaderboard

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 
-interface Props { roundSeconds: number; round: number; totalRounds: number; phase: string; roundStartedAt: number | null }
+interface Props { roundSeconds: number; round: number; totalRounds: number; phase: string; roundEndsAt: number | null }
 
-export default function Timer({ roundSeconds, round, totalRounds, phase, roundStartedAt }: Props) {
+export default function Timer({ roundSeconds, round, totalRounds, phase, roundEndsAt }: Props) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (phase !== 'playing') return;
@@ -11,8 +11,8 @@ export default function Timer({ roundSeconds, round, totalRounds, phase, roundSt
   }, [phase]);
 
   let remaining = roundSeconds;
-  if (phase === 'playing' && roundStartedAt) {
-    remaining = Math.max(0, roundSeconds - Math.floor((now - roundStartedAt) / 1000));
+  if (phase === 'playing' && roundEndsAt) {
+    remaining = Math.max(0, Math.ceil((roundEndsAt - now) / 1000));
   }
   const urgent = remaining <= 10 && phase === 'playing';
 

@@ -240,6 +240,7 @@ export interface ResyncPayload {
   guessedIds: string[];
   players: Player[];
   chat: ChatMessage[];
+  roundEndsAt?: number | null;
 }
 
 /**

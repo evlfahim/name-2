@@ -13,8 +13,8 @@ export interface RoomPayload {
   players: Player[];
   scores: Record<string, number>;
   guessedIds: string[];
-  chat?: ChatMessage[];
-  strokes?: Stroke[];
+  chat: ChatMessage[];
+  strokes: Stroke[];
   leaderboard?: Player[];
 }
 
@@ -29,4 +29,5 @@ export interface ResyncPayload {
   guessedIds: string[];
   players: Player[];
   chat: ChatMessage[];
+  roundEndsAt?: number | null;
 }

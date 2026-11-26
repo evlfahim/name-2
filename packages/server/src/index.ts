@@ -62,10 +62,17 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
       }
       const ctx = manager.join(cleanCode, socket.id, cleanName, totalRounds);
       socket.join(cleanCode);
+      const resync = manager.resync(cleanCode, socket.id);
+      if (resync) {
+        const ctx2 = manager.get(cleanCode);
+        resync.roundEndsAt = ctx2 && ctx2.state.phase === 'playing' && ctx2.roundStartedAt
+          ? ctx2.roundStartedAt + 60000
+          : null;
+      }
       socket.emit('room:joined', {
         code: cleanCode,
         playerId: socket.id,
-        resync: manager.resync(cleanCode, socket.id)
+        resync
       });
       // broadcast updated lobby
       socket.to(cleanCode).emit('room:update', lobbyPayload(ctx));
@@ -84,7 +91,8 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
           totalRounds: ctx.state.totalRounds,
           drawerId: ctx.state.drawerId,
           prompt: isDrawer ? ctx.state.prompt : null,
-          roundSeconds: 60
+          roundSeconds: 60,
+          roundEndsAt: ctx.roundStartedAt + 60000
         });
       }
       io.to(code).emit('room:update', lobbyPayload(ctx));
@@ -143,7 +151,8 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
             totalRounds: ctx.state.totalRounds,
             drawerId: ctx.state.drawerId,
             prompt: isDrawer ? ctx.state.prompt : null,
-            roundSeconds: 60
+            roundSeconds: 60,
+            roundEndsAt: ctx.roundStartedAt + 60000
           });
         }
       }

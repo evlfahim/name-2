@@ -19,7 +19,7 @@ export default function App() {
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomPayload | null>(null);
   const [prompt, setPrompt] = useState<string | null>(null);
-  const [roundStartedAt, setRoundStartedAt] = useState<number | null>(null);
+  const [roundEndsAt, setRoundEndsAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const socketRef = useRef(getSocket());
 
@@ -37,7 +37,7 @@ export default function App() {
       strokes: r.strokes
     });
     setPrompt(r.prompt);
-    if (r.phase === 'playing') setRoundStartedAt(Date.now());
+    setRoundEndsAt(r.phase === 'playing' ? (r.roundEndsAt ?? null) : null);
   }, []);
 
   useEffect(() => {
@@ -57,9 +57,9 @@ export default function App() {
         strokes: prev?.strokes ?? []
       }));
     };
-    const onGameStarted = ({ prompt: p, round }: { prompt: string | null; round: number }) => {
+    const onGameStarted = ({ prompt: p, round, roundEndsAt: endsAt }: { prompt: string | null; round: number; roundEndsAt?: number | null }) => {
       setPrompt(p);
-      setRoundStartedAt(Date.now());
+      setRoundEndsAt(endsAt ?? null);
       setRoom(prev => (prev ? { ...prev, phase: 'playing', round, strokes: [], guessedIds: [] } : prev));
     };
     const onStrokeBatch = ({ strokes }: { strokes: Stroke[] }) => {
@@ -92,6 +92,7 @@ export default function App() {
     const onRoundEnd = () => {
       setRoom(prev => (prev ? { ...prev, phase: 'round-end' } : prev));
       setPrompt(null);
+      setRoundEndsAt(null);
     };
 
     socket.on('room:joined', onJoined);
@@ -145,7 +146,7 @@ export default function App() {
     setRoomCode(null);
     setRoom(null);
     setPrompt(null);
-    setRoundStartedAt(null);
+    setRoundEndsAt(null);
   };
 
   const phase: Phase = room?.phase ?? 'lobby';
@@ -180,7 +181,7 @@ export default function App() {
         {phase !== 'lobby' && (
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-3">
             <div className="flex flex-col gap-3">
-              <Timer roundSeconds={60} round={room.round} totalRounds={room.totalRounds} phase={phase} roundStartedAt={roundStartedAt} />
+              <Timer roundSeconds={60} round={room.round} totalRounds={room.totalRounds} phase={phase} roundEndsAt={roundEndsAt} />
               {isDrawer && prompt && (
                 <div className="sketch-card bg-amber-200 px-4 py-3 text-center">
                   <div className="text-xs font-bold uppercase tracking-widest text-stone-600">Draw this</div>
