@@ -16,7 +16,8 @@ npm run dev --workspace packages/client   # client on :5173
 Open http://localhost:5173, create a room, share the room code, and start the game.
 
 ## Commands
-- `npm test` — Vitest across all packages
+- `npm test` — Vitest across all packages (core, server, client UI)
+- `npm run e2e` — committed end-to-end integration check: boots the real server, connects two simulated clients, and verifies join → drawing → guessing → scoring → leaderboard → game-over
 - `npm run typecheck` / `npm run build`
 - `npm run dev --workspace packages/server` — start server on :4000
 - `npm run dev --workspace packages/client` — start client on :5173
