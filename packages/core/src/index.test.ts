@@ -195,3 +195,67 @@ describe('stroke sync', () => {
     expect(payload.players.find(p => p.id === 'p2')?.connected).toBe(true);
   });
 });
+
+describe('chat and guess detection', () => {
+  it('normalizes guesses and flags correct answers with speed-based points', async () => {
+    const { submitGuess, normalizeGuess, speedPoints } = await import('./index');
+    expect(normalizeGuess('  Cat!  ')).toBe('cat');
+    expect(normalizeGuess('  Air   Plane ')).toBe('air plane');
+    expect(speedPoints(0)).toBe(100);
+    expect(speedPoints(60000)).toBe(10);
+    expect(speedPoints(30000)).toBe(55);
+
+    let room = roomWithPlayers(3);
+    room = startGame(room, { prompts: ['Cat'], rng: () => 0 });
+    const res = submitGuess(room, 'p2', '  cat!! ', { roundStartedAt: 1000, now: 1000 });
+    expect(res.correct).toBe(true);
+    expect(res.points).toBe(100);
+    expect(res.room.guessedIds).toContain('p2');
+    expect(res.room.scores['p2']).toBe(100);
+    expect(res.room.players.find(p => p.id === 'p2')?.score).toBe(100);
+    expect(res.message?.kind).toBe('guess');
+  });
+
+  it('scores slower guesses lower and ignores duplicates', async () => {
+    const { submitGuess } = await import('./index');
+    let room = roomWithPlayers(2);
+    room = startGame(room, { prompts: ['Cat'], rng: () => 0 });
+    const res = submitGuess(room, 'p2', 'cat', { roundStartedAt: 0, now: 30000 });
+    expect(res.points).toBe(55);
+    const dup = submitGuess(res.room, 'p2', 'cat', { roundStartedAt: 0, now: 31000 });
+    expect(dup.correct).toBe(false);
+    expect(dup.room.scores['p2']).toBe(55);
+  });
+
+  it('records wrong guesses as chat but does not flag or score', async () => {
+    const { submitGuess } = await import('./index');
+    let room = roomWithPlayers(2);
+    room = startGame(room, { prompts: ['Cat'], rng: () => 0 });
+    const res = submitGuess(room, 'p2', 'dog', { now: 100 });
+    expect(res.correct).toBe(false);
+    expect(res.room.guessedIds).toHaveLength(0);
+    expect(res.room.chat).toHaveLength(1);
+    expect(res.room.chat[0].kind).toBe('chat');
+  });
+
+  it('adds plain chat messages and caps history', async () => {
+    const { addChatMessage, MAX_CHAT_MESSAGES } = await import('./index');
+    let room = roomWithPlayers(2);
+    for (let i = 0; i < MAX_CHAT_MESSAGES + 10; i++) {
+      room = addChatMessage(room, 'p1', `msg ${i}`).room;
+    }
+    expect(room.chat).toHaveLength(MAX_CHAT_MESSAGES);
+    expect(room.chat[room.chat.length - 1].text).toBe(`msg ${MAX_CHAT_MESSAGES + 9}`);
+  });
+
+  it('leaderboard sorts by score desc', async () => {
+    const { submitGuess, getLeaderboard } = await import('./index');
+    let room = roomWithPlayers(3);
+    room = startGame(room, { prompts: ['Cat'], rng: () => 0 });
+    room = submitGuess(room, 'p2', 'cat', { roundStartedAt: 0, now: 10000 }).room;
+    room = submitGuess(room, 'p3', 'cat', { roundStartedAt: 0, now: 5000 }).room;
+    const board = getLeaderboard(room);
+    expect(board[0].id).toBe('p3');
+    expect(board[1].id).toBe('p2');
+  });
+});

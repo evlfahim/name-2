@@ -1,4 +1,4 @@
-export const CORE_VERSION = '0.2.0';
+export const CORE_VERSION = '0.3.0';
 
 export interface Player {
   id: string;
@@ -19,6 +19,15 @@ export interface Stroke {
   points: StrokePoint[];
 }
 
+export interface ChatMessage {
+  id: string;
+  playerId: string;
+  name: string;
+  text: string;
+  kind: 'chat' | 'guess';
+  timestamp: number;
+}
+
 export interface RoomState {
   code: string;
   phase: RoomPhase;
@@ -30,6 +39,7 @@ export interface RoomState {
   strokes: Stroke[];
   scores: Record<string, number>;
   guessedIds: string[];
+  chat: ChatMessage[];
 }
 
 export const DEFAULT_PROMPTS = [
@@ -49,7 +59,8 @@ export function createRoom(code: string, totalRounds = 3): RoomState {
     totalRounds,
     strokes: [],
     scores: {},
-    guessedIds: []
+    guessedIds: [],
+    chat: []
   };
 }
 
@@ -109,7 +120,8 @@ export function startGame(
     drawerId: drawer.id,
     prompt: pickPrompt(room, opts.prompts ?? DEFAULT_PROMPTS, rng),
     strokes: [],
-    guessedIds: []
+    guessedIds: [],
+    chat: room.chat
   };
 }
 
@@ -145,7 +157,8 @@ export function nextRound(
     round: room.round + 1,
     prompt: pickPrompt(room, opts.prompts ?? DEFAULT_PROMPTS, rng),
     strokes: [],
-    guessedIds: []
+    guessedIds: [],
+    chat: room.chat
   };
 }
 
@@ -160,6 +173,7 @@ export function resetToLobby(room: RoomState): RoomState {
     prompt: null,
     strokes: [],
     guessedIds: [],
+    chat: [],
     players: room.players.map(p => ({ ...p, score: 0 })),
     scores: Object.fromEntries(room.players.map(p => [p.id, 0]))
   };
@@ -192,13 +206,7 @@ export function clearStrokes(room: RoomState, playerId: string): RoomState {
 }
 
 export function addGuess(room: RoomState, playerId: string, guess: string): RoomState {
-  if (room.phase !== 'playing') return room;
-  if (playerId === room.drawerId) return room;
-  if (!room.prompt) return room;
-  const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '');
-  if (norm(guess) !== norm(room.prompt)) return room;
-  if (room.guessedIds.includes(playerId)) return room;
-  return { ...room, guessedIds: [...room.guessedIds, playerId] };
+  return submitGuess(room, playerId, guess).room;
 }
 
 export function isRoundComplete(room: RoomState): boolean {
@@ -231,6 +239,7 @@ export interface ResyncPayload {
   scores: Record<string, number>;
   guessedIds: string[];
   players: Player[];
+  chat: ChatMessage[];
 }
 
 /**
@@ -248,6 +257,104 @@ export function buildResyncPayload(room: RoomState, playerId: string): ResyncPay
     strokes: getCanvasReplay(room),
     scores: { ...room.scores },
     guessedIds: [...room.guessedIds],
-    players: room.players.map(p => ({ ...p }))
+    players: room.players.map(p => ({ ...p })),
+    chat: room.chat.map(m => ({ ...m }))
   };
+}
+
+// ---------- Chat & guess detection ----------
+
+export function normalizeGuess(s: string): string {
+  return s.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ');
+}
+
+export const MAX_CHAT_MESSAGES = 50;
+
+export function addChatMessage(
+  room: RoomState,
+  playerId: string,
+  text: string,
+  opts: { id?: string; timestamp?: number } = {}
+): { room: RoomState; message: ChatMessage | null } {
+  const player = room.players.find(p => p.id === playerId);
+  const trimmed = text.trim();
+  if (!player || !trimmed) return { room, message: null };
+  const message: ChatMessage = {
+    id: opts.id ?? `m${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    playerId,
+    name: player.name,
+    text: trimmed.slice(0, 500),
+    kind: 'chat',
+    timestamp: opts.timestamp ?? Date.now()
+  };
+  const chat = [...room.chat, message].slice(-MAX_CHAT_MESSAGES);
+  return { room: { ...room, chat }, message };
+}
+
+export interface GuessResult {
+  room: RoomState;
+  correct: boolean;
+  points: number;
+  message: ChatMessage | null;
+}
+
+/**
+ * Submit a guess. Correct guesses are flagged, scored (speed-based), and
+ * recorded as a chat message of kind 'guess'. Wrong guesses are ignored
+ * (but still recorded as chat so the room sees the attempt).
+ */
+export function submitGuess(
+  room: RoomState,
+  playerId: string,
+  guess: string,
+  opts: { roundStartedAt?: number; now?: number; id?: string } = {}
+): GuessResult {
+  const player = room.players.find(p => p.id === playerId);
+  const trimmed = guess.trim();
+  if (!player || !trimmed) return { room, correct: false, points: 0, message: null };
+
+  const norm = normalizeGuess(trimmed);
+  const isCorrect =
+    room.phase === 'playing' &&
+    playerId !== room.drawerId &&
+    !!room.prompt &&
+    norm === normalizeGuess(room.prompt) &&
+    !room.guessedIds.includes(playerId);
+
+  const now = opts.now ?? Date.now();
+  const message: ChatMessage = {
+    id: opts.id ?? `m${now}-${Math.random().toString(36).slice(2, 8)}`,
+    playerId,
+    name: player.name,
+    text: trimmed.slice(0, 500),
+    kind: isCorrect ? 'guess' : 'chat',
+    timestamp: now
+  };
+
+  let next: RoomState = { ...room, chat: [...room.chat, message].slice(-MAX_CHAT_MESSAGES) };
+
+  if (!isCorrect) return { room: next, correct: false, points: 0, message };
+
+  const roundStartedAt = opts.roundStartedAt ?? now;
+  const elapsed = Math.max(0, now - roundStartedAt);
+  const points = speedPoints(elapsed);
+
+  next = {
+    ...next,
+    guessedIds: [...next.guessedIds, playerId],
+    scores: { ...next.scores, [playerId]: (next.scores[playerId] ?? 0) + points },
+    players: next.players.map(p => (p.id === playerId ? { ...p, score: (p.score ?? 0) + points } : p))
+  };
+  return { room: next, correct: true, points, message };
+}
+
+/** Speed-based scoring: 100 pts at t=0, decaying to 10 pts at 60s. */
+export function speedPoints(elapsedMs: number, maxMs = 60000): number {
+  const t = Math.min(1, Math.max(0, elapsedMs / maxMs));
+  return Math.round(100 - t * 90);
+}
+
+/** Leaderboard sorted by score desc. */
+export function getLeaderboard(room: RoomState): Player[] {
+  return [...room.players].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
 }
