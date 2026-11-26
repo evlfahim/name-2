@@ -147,3 +147,51 @@ describe('resetToLobby', () => {
     expect(room.scores['p1']).toBe(0);
   });
 });
+
+describe('stroke sync', () => {
+  it('batches strokes and replays them for late joiners', async () => {
+    const { addStrokeBatch, getCanvasReplay } = await import('./index');
+    let room = roomWithPlayers(2);
+    room = startGame(room, { rng: () => 0 });
+    const drawer = room.drawerId!;
+    room = addStrokeBatch(room, [
+      { id: 's1', playerId: drawer, color: '#000', width: 4, points: [{ x: 1, y: 1 }, { x: 2, y: 2 }] },
+      { id: 's2', playerId: drawer, color: '#f00', width: 2, points: [{ x: 3, y: 3 }] },
+      { id: 's3', playerId: 'p2', color: '#0f0', width: 2, points: [{ x: 9, y: 9 }] }
+    ]);
+    expect(room.strokes).toHaveLength(2);
+    const replay = getCanvasReplay(room);
+    expect(replay).toHaveLength(2);
+    expect(replay[0].id).toBe('s1');
+    expect(replay[0].points).toHaveLength(2);
+  });
+
+  it('resync payload hides prompt from non-drawers and includes it for drawer', async () => {
+    const { buildResyncPayload } = await import('./index');
+    let room = roomWithPlayers(2);
+    room = startGame(room, { rng: () => 0 });
+    const drawer = room.drawerId!;
+    room = addStroke(room, { id: 's1', playerId: drawer, color: '#000', width: 3, points: [{ x: 1, y: 1 }] });
+    const drawerPayload = buildResyncPayload(room, drawer);
+    expect(drawerPayload.prompt).toBe(room.prompt);
+    expect(drawerPayload.strokes).toHaveLength(1);
+    const guesserPayload = buildResyncPayload(room, 'p2');
+    expect(guesserPayload.prompt).toBeNull();
+    expect(guesserPayload.strokes).toHaveLength(1);
+    expect(guesserPayload.phase).toBe('playing');
+  });
+
+  it('resync-on-reconnect preserves strokes and scores', async () => {
+    const { buildResyncPayload } = await import('./index');
+    let room = roomWithPlayers(2);
+    room = startGame(room, { rng: () => 0 });
+    const drawer = room.drawerId!;
+    room = addStroke(room, { id: 's1', playerId: drawer, color: '#000', width: 3, points: [{ x: 1, y: 1 }] });
+    room = setPlayerConnected(room, 'p2', false);
+    room = setPlayerConnected(room, 'p2', true);
+    const payload = buildResyncPayload(room, 'p2');
+    expect(payload.strokes).toHaveLength(1);
+    expect(payload.scores['p2']).toBe(0);
+    expect(payload.players.find(p => p.id === 'p2')?.connected).toBe(true);
+  });
+});

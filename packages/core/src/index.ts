@@ -207,3 +207,47 @@ export function isRoundComplete(room: RoomState): boolean {
   if (guessers.length === 0) return false;
   return guessers.every(p => room.guessedIds.includes(p.id));
 }
+
+/** Add a batch of strokes (e.g. from a batched client flush). Drawer-only. */
+export function addStrokeBatch(room: RoomState, strokes: Stroke[]): RoomState {
+  if (room.phase !== 'playing') return room;
+  const valid = strokes.filter(s => s.playerId === room.drawerId && s.points.length > 0);
+  if (valid.length === 0) return room;
+  return { ...room, strokes: [...room.strokes, ...valid] };
+}
+
+/** Canvas replay payload for a late joiner: ordered strokes to redraw. */
+export function getCanvasReplay(room: RoomState): Stroke[] {
+  return room.strokes.map(s => ({ ...s, points: s.points.map(p => ({ ...p })) }));
+}
+
+export interface ResyncPayload {
+  phase: RoomPhase;
+  round: number;
+  totalRounds: number;
+  drawerId: string | null;
+  prompt: string | null;
+  strokes: Stroke[];
+  scores: Record<string, number>;
+  guessedIds: string[];
+  players: Player[];
+}
+
+/**
+ * Build the full resync payload for a (re)connecting player.
+ * The prompt is only included for the drawer; other players get null.
+ */
+export function buildResyncPayload(room: RoomState, playerId: string): ResyncPayload {
+  const isDrawer = room.drawerId === playerId;
+  return {
+    phase: room.phase,
+    round: room.round,
+    totalRounds: room.totalRounds,
+    drawerId: room.drawerId,
+    prompt: isDrawer ? room.prompt : null,
+    strokes: getCanvasReplay(room),
+    scores: { ...room.scores },
+    guessedIds: [...room.guessedIds],
+    players: room.players.map(p => ({ ...p }))
+  };
+}
