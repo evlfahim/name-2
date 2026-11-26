@@ -49,23 +49,42 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
     return getLeaderboard(ctx.state);
   }
 
+  const CODE_RE = /^[A-Z0-9]{4,8}$/;
+
+  function emitError(socket: any, message: string) {
+    socket.emit('error', { message });
+  }
+
+  function isHost(code: string, playerId: string): boolean {
+    const ctx = manager.get(code);
+    return !!ctx && ctx.state.players[0]?.id === playerId;
+  }
+
   io.on('connection', (socket) => {
     socket.on('ping', () => socket.emit('pong'));
 
     socket.on('room:join', ({ code, name, totalRounds }: { code: string; name: string; totalRounds?: number }) => {
-      if (!code || !name) return;
-      const ctx = manager.join(code, socket.id, name, totalRounds);
-      socket.join(code);
+      const cleanCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
+      const cleanName = typeof name === 'string' ? name.trim() : '';
+      if (!CODE_RE.test(cleanCode)) return emitError(socket, 'Invalid room code');
+      if (!cleanName) return emitError(socket, 'Name is required');
+      if (cleanName.length > 24) return emitError(socket, 'Name too long (max 24 chars)');
+      if (totalRounds !== undefined && (!Number.isInteger(totalRounds) || totalRounds < 1 || totalRounds > 10)) {
+        return emitError(socket, 'Round count must be between 1 and 10');
+      }
+      const ctx = manager.join(cleanCode, socket.id, cleanName, totalRounds);
+      socket.join(cleanCode);
       socket.emit('room:joined', {
-        code,
+        code: cleanCode,
         playerId: socket.id,
-        resync: manager.resync(code, socket.id)
+        resync: manager.resync(cleanCode, socket.id)
       });
       // broadcast updated lobby
-      socket.to(code).emit('room:update', lobbyPayload(ctx));
+      socket.to(cleanCode).emit('room:update', lobbyPayload(ctx));
     });
 
     socket.on('room:start', ({ code }: { code: string }) => {
+      if (!isHost(code, socket.id)) return emitError(socket, 'Only the host can start the game');
       const ctx = manager.start(code);
       if (!ctx) return;
       // send prompt only to drawer
@@ -121,6 +140,7 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
     });
 
     socket.on('round:next', ({ code }: { code: string }) => {
+      if (!isHost(code, socket.id)) return emitError(socket, 'Only the host can advance rounds');
       const ctx = manager.nextRound(code);
       if (!ctx) return;
       if (ctx.state.phase === 'playing') {
@@ -140,6 +160,7 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
     });
 
     socket.on('game:reset', ({ code }: { code: string }) => {
+      if (!isHost(code, socket.id)) return emitError(socket, 'Only the host can reset the game');
       const ctx = manager.resetToLobby(code);
       if (!ctx) return;
       io.to(code).emit('room:update', lobbyPayload(ctx));

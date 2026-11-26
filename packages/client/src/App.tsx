@@ -71,6 +71,7 @@ export default function App() {
     const onChat = (msg: any) => {
       setRoom(prev => (prev ? { ...prev, chat: [...prev.chat, msg].slice(-50) } : prev));
     };
+    const onError = ({ message }: { message: string }) => setError(message);
     const onRoundEnd = () => {
       setRoom(prev => (prev ? { ...prev, phase: 'round-end' } : prev));
       setPrompt(null);
@@ -83,6 +84,7 @@ export default function App() {
     socket.on('strokes:cleared', onStrokesCleared);
     socket.on('chat:message', onChat);
     socket.on('round:end', onRoundEnd);
+    socket.on('error', onError);
 
     return () => {
       socket.off('room:joined', onJoined);
@@ -92,6 +94,7 @@ export default function App() {
       socket.off('strokes:cleared', onStrokesCleared);
       socket.off('chat:message', onChat);
       socket.off('round:end', onRoundEnd);
+      socket.off('error', onError);
     };
   }, [applyResync]);
 
@@ -146,6 +149,7 @@ export default function App() {
           </div>
           <button onClick={handleLeave} className="sketch-btn text-xs px-3 py-1 bg-white">Leave</button>
         </header>
+        {error && <p className="text-red-600 text-sm mb-2">{error}</p>}
 
         {phase === 'lobby' && (
           <Lobby players={room.players} isHost={isHost} onCreate={handleCreate} onJoin={handleJoin} onStart={handleStart} />
@@ -189,7 +193,11 @@ export default function App() {
                   <li key={p.id} className="flex justify-between text-sm"><span>{i + 1}. {p.name}</span><span className="font-bold">{p.score}</span></li>
                 ))}
               </ol>
-              <button onClick={handleNextRound} className="sketch-btn w-full py-3 bg-amber-300">Next Round</button>
+              {isHost ? (
+                <button onClick={handleNextRound} className="sketch-btn w-full py-3 bg-amber-300">Next Round</button>
+              ) : (
+                <p className="text-sm text-stone-500">Waiting for host to start the next round…</p>
+              )}
             </div>
           </div>
         )}
@@ -204,7 +212,11 @@ export default function App() {
                   <li key={p.id} className="flex justify-between text-sm"><span>{i === 0 ? '🏆 ' : ''}{i + 1}. {p.name}</span><span className="font-bold">{p.score}</span></li>
                 ))}
               </ol>
-              <button onClick={handleReset} className="sketch-btn w-full py-3 bg-stone-800 text-amber-50 font-bold">Back to Lobby</button>
+              {isHost ? (
+                <button onClick={handleReset} className="sketch-btn w-full py-3 bg-stone-800 text-amber-50 font-bold">Back to Lobby</button>
+              ) : (
+                <p className="text-sm text-stone-500">Waiting for host to return to lobby…</p>
+              )}
             </div>
           </div>
         )}

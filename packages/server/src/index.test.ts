@@ -97,3 +97,48 @@ describe('server integration', () => {
     expect(j.resync.prompt).toBeNull(); // Carol is not drawer
   });
 });
+
+describe('host restriction & join validation', () => {
+  it('rejects invalid joins and non-host actions', async () => {
+    const a = await connect();
+    const b = await connect();
+
+    // invalid code
+    const err1 = waitFor(a, 'error');
+    a.emit('room:join', { code: '!!', name: 'Alice' });
+    expect((await err1).message).toMatch(/code/i);
+
+    // empty name
+    const err2 = waitFor(a, 'error');
+    a.emit('room:join', { code: 'TEST2', name: '   ' });
+    expect((await err2).message).toMatch(/name/i);
+
+    // invalid round count
+    const err3 = waitFor(a, 'error');
+    a.emit('room:join', { code: 'TEST2', name: 'Alice', totalRounds: 99 });
+    expect((await err3).message).toMatch(/round/i);
+
+    // valid joins
+    const ja = waitFor(a, 'room:joined');
+    a.emit('room:join', { code: 'TEST2', name: 'Alice', totalRounds: 2 });
+    await ja;
+    const jb = waitFor(b, 'room:joined');
+    b.emit('room:join', { code: 'TEST2', name: 'Bob' });
+    await jb;
+
+    // non-host start rejected
+    const err4 = waitFor(b, 'error');
+    b.emit('room:start', { code: 'TEST2' });
+    expect((await err4).message).toMatch(/host/i);
+
+    // host start works
+    const started = waitFor(a, 'game:started');
+    a.emit('room:start', { code: 'TEST2' });
+    await started;
+
+    // non-host round:next rejected (force round-end via timer is slow; just check error path on game:reset)
+    const err5 = waitFor(b, 'error');
+    b.emit('game:reset', { code: 'TEST2' });
+    expect((await err5).message).toMatch(/host/i);
+  });
+});
