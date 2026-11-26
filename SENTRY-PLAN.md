@@ -28,7 +28,7 @@ Keep the game engine (room state machine, stroke sync, scoring, chat) in a frame
 
 ## Steps
 - [x] 1. Scaffold the monorepo: npm workspaces with packages/core (game engine), packages/server (Express + Socket.IO), packages/client (React + Vite); add Vitest and a smoke test
-- [ ] 2. Implement the core room state machine (lobby -> playing -> round-end -> game-over) with unit tests for join/leave/start/round rotation
+- [x] 2. Implement the core room state machine (lobby -> playing -> round-end -> game-over) with unit tests for join/leave/start/round rotation
 - [ ] 3. Implement stroke sync: batched stroke events, canvas replay for late joiners, and a resync-on-reconnect test
 - [ ] 4. Implement chat and guess detection: normalize guesses, flag correct answers, and test scoring (speed-based points)
 - [ ] 5. Build the server: Express + Socket.IO wiring, room lifecycle, timer, and leaderboard; add an integration test with two simulated clients
