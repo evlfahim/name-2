@@ -16,3 +16,6 @@ Real-time multiplayer drawing game — friends guess a prompt from live strokes.
 
 ## Status
 Step 1 (scaffold) complete: monorepo, core smoke test, server smoke test, client smoke test.
+
+## Optional SQLite persistence
+Set `DRAWTOGETHER_DB` (e.g. `DRAWTOGETHER_DB=./data/history.db npm run dev --workspace packages/server`) to enable persistence of finished games (final leaderboards) via Node's built-in `node:sqlite`. When unset, persistence is disabled and `/history` returns `{ enabled: false, games: [] }`. When enabled, `GET /history` returns the 20 most recent finished games.

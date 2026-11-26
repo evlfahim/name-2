@@ -1,3 +1,4 @@
+import { GameHistoryStore } from './persistence.js';
 import {
   RoomState, createRoom, addPlayer, removePlayer, setPlayerConnected,
   startGame, endRound, nextRound, resetToLobby, addStrokeBatch, undoStroke,
@@ -17,13 +18,22 @@ export class RoomManager {
   private rooms = new Map<string, RoomContext>();
   private onRoomUpdate: (code: string, ctx: RoomContext) => void;
   private onRoundEnd: (code: string, ctx: RoomContext) => void;
+  private historyStore: GameHistoryStore | null;
 
   constructor(opts: {
     onRoomUpdate?: (code: string, ctx: RoomContext) => void;
     onRoundEnd?: (code: string, ctx: RoomContext) => void;
+    historyStore?: GameHistoryStore | null;
   } = {}) {
     this.onRoomUpdate = opts.onRoomUpdate ?? (() => {});
     this.onRoundEnd = opts.onRoundEnd ?? (() => {});
+    this.historyStore = opts.historyStore ?? null;
+  }
+
+  private maybeRecordGameOver(ctx: RoomContext, prevPhase: string) {
+    if (prevPhase !== 'game-over' && ctx.state.phase === 'game-over' && this.historyStore) {
+      try { this.historyStore.recordGame(ctx.state); } catch (err) { console.error('history record failed', err); }
+    }
   }
 
   get(code: string): RoomContext | undefined {
@@ -107,8 +117,10 @@ export class RoomManager {
   nextRound(code: string): RoomContext | undefined {
     const ctx = this.rooms.get(code);
     if (!ctx || ctx.state.phase !== 'round-end') return ctx;
+    const prevPhase = ctx.state.phase;
     const next = nextRound(ctx.state, { prompts: DEFAULT_PROMPTS });
     ctx.state = next;
+    this.maybeRecordGameOver(ctx, prevPhase);
     if (ctx.state.phase === 'playing') this.armTimer(code, ctx);
     else this.clearTimer(ctx);
     return ctx;

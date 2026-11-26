@@ -2,17 +2,24 @@ import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { RoomManager } from './rooms.js';
+import { GameHistoryStore } from './persistence.js';
 import { getLeaderboard } from 'drawtogether-core';
 
-export function createGameServer() {
+export function createGameServer(opts: { dbPath?: string } = {}) {
+  const historyStore = opts.dbPath ? new GameHistoryStore(opts.dbPath) : null;
   const app = express();
   app.use(express.json());
   app.get('/health', (_req, res) => res.json({ ok: true, service: 'drawtogether' }));
+  app.get('/history', (_req, res) => {
+    if (!historyStore) return res.json({ enabled: false, games: [] });
+    res.json({ enabled: true, games: historyStore.list(20) });
+  });
 
   const httpServer = createServer(app);
   const io = new Server(httpServer, { cors: { origin: '*' } });
 
   const manager = new RoomManager({
+    historyStore,
     onRoomUpdate: (code, ctx) => {
       io.to(code).emit('room:update', {
         code,
@@ -164,12 +171,12 @@ export function createGameServer() {
     };
   }
 
-  return { app, httpServer, io, manager };
+  return { app, httpServer, io, manager, historyStore };
 }
 
 const isMain = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
 if (isMain) {
   const port = Number(process.env.PORT ?? 4000);
-  const { httpServer } = createGameServer();
+  const { httpServer } = createGameServer({ dbPath: process.env.DRAWTOGETHER_DB });
   httpServer.listen(port, () => console.log(`DrawTogether server on :${port}`));
 }
