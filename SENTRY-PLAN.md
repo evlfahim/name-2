@@ -32,7 +32,7 @@ Keep the game engine (room state machine, stroke sync, scoring, chat) in a frame
 - [x] 3. Implement stroke sync: batched stroke events, canvas replay for late joiners, and a resync-on-reconnect test
 - [x] 4. Implement chat and guess detection: normalize guesses, flag correct answers, and test scoring (speed-based points)
 - [x] 5. Build the server: Express + Socket.IO wiring, room lifecycle, timer, and leaderboard; add an integration test with two simulated clients
-- [ ] 6. Build the client: lobby/join flow, shared canvas with color/brush/undo/clear, live chat, scoreboard, and round timer
+- [x] 6. Build the client: lobby/join flow, shared canvas with color/brush/undo/clear, live chat, scoreboard, and round timer
 - [ ] 7. Add responsive/mobile touch drawing and the hand-drawn UI theme with custom fonts
 - [ ] 8. Add optional SQLite persistence for room history and leaderboards, behind a config flag
 - [ ] 9. Run end-to-end check: start server and client locally, join two browser sessions, verify drawing, guessing, scoring, and leaderboard
