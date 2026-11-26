@@ -141,10 +141,10 @@ export default function App() {
       <div className="max-w-6xl mx-auto">
         <header className="flex items-center justify-between mb-3">
           <div>
-            <h1 className="text-2xl font-black">DrawTogether</h1>
+            <h1 className="text-3xl font-display font-bold">DrawTogether</h1>
             <p className="text-xs text-stone-500">Room <span className="font-bold tracking-widest">{roomCode}</span></p>
           </div>
-          <button onClick={handleLeave} className="text-xs px-3 py-1 rounded-lg border-2 border-stone-800 bg-white font-bold">Leave</button>
+          <button onClick={handleLeave} className="sketch-btn text-xs px-3 py-1 bg-white">Leave</button>
         </header>
 
         {phase === 'lobby' && (
@@ -156,17 +156,17 @@ export default function App() {
             <div className="flex flex-col gap-3">
               <Timer roundSeconds={60} round={room.round} totalRounds={room.totalRounds} phase={phase} roundStartedAt={roundStartedAt} />
               {isDrawer && prompt && (
-                <div className="bg-amber-200 border-2 border-stone-800 rounded-2xl px-4 py-3 text-center">
+                <div className="sketch-card bg-amber-200 px-4 py-3 text-center">
                   <div className="text-xs font-bold uppercase tracking-widest text-stone-600">Draw this</div>
-                  <div className="text-3xl font-black">{prompt}</div>
+                  <div className="text-4xl font-display font-bold">{prompt}</div>
                 </div>
               )}
               {!isDrawer && phase === 'playing' && (
-                <div className="bg-white border-2 border-stone-800 rounded-2xl px-4 py-3 text-center font-bold text-lg">
+                <div className="sketch-card px-4 py-3 text-center font-bold text-lg">
                   Guess the drawing!
                 </div>
               )}
-              <div className="h-[55vh] min-h-[300px]">
+              <div className="h-[52vh] sm:h-[55vh] min-h-[260px]">
                 <Canvas strokes={room.strokes} isDrawer={isDrawer} playerId={playerId ?? ''} onStrokeBatch={handleStrokeBatch} onUndo={handleUndo} onClear={handleClear} />
               </div>
             </div>
@@ -181,30 +181,30 @@ export default function App() {
 
         {phase === 'round-end' && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-10">
-            <div className="bg-white rounded-2xl border-2 border-stone-800 p-6 max-w-sm w-full text-center">
-              <h2 className="text-2xl font-black mb-2">Round {room.round} done!</h2>
+            <div className="sketch-card p-6 max-w-sm w-full text-center">
+              <h2 className="text-3xl font-display font-bold mb-2">Round {room.round} done!</h2>
               <p className="text-stone-600 mb-4">Leaderboard:</p>
               <ol className="text-left mb-4 space-y-1">
                 {[...room.players].sort((a, b) => b.score - a.score).map((p, i) => (
                   <li key={p.id} className="flex justify-between text-sm"><span>{i + 1}. {p.name}</span><span className="font-bold">{p.score}</span></li>
                 ))}
               </ol>
-              <button onClick={handleNextRound} className="w-full py-3 rounded-xl bg-amber-300 border-2 border-stone-800 font-bold">Next Round</button>
+              <button onClick={handleNextRound} className="sketch-btn w-full py-3 bg-amber-300">Next Round</button>
             </div>
           </div>
         )}
 
         {phase === 'game-over' && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-10">
-            <div className="bg-white rounded-2xl border-2 border-stone-800 p-6 max-w-sm w-full text-center">
-              <h2 className="text-3xl font-black mb-1">Game Over!</h2>
+            <div className="sketch-card p-6 max-w-sm w-full text-center">
+              <h2 className="text-4xl font-display font-bold mb-1">Game Over!</h2>
               <p className="text-stone-500 mb-4">Final leaderboard</p>
               <ol className="text-left mb-4 space-y-1">
                 {[...room.players].sort((a, b) => b.score - a.score).map((p, i) => (
                   <li key={p.id} className="flex justify-between text-sm"><span>{i === 0 ? '🏆 ' : ''}{i + 1}. {p.name}</span><span className="font-bold">{p.score}</span></li>
                 ))}
               </ol>
-              <button onClick={handleReset} className="w-full py-3 rounded-xl bg-stone-800 text-amber-50 font-bold">Back to Lobby</button>
+              <button onClick={handleReset} className="sketch-btn w-full py-3 bg-stone-800 text-amber-50 font-bold">Back to Lobby</button>
             </div>
           </div>
         )}

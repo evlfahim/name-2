@@ -10,8 +10,8 @@ interface Props {
 export default function Scoreboard({ players, guessedIds, drawerId, phase }: Props) {
   const sorted = [...players].sort((a, b) => b.score - a.score);
   return (
-    <div className="bg-white rounded-2xl border-2 border-stone-800 p-3">
-      <h3 className="font-bold text-sm mb-2">Scoreboard</h3>
+    <div className="sketch-card p-3">
+      <h3 className="font-display font-bold text-xl mb-2">Scoreboard</h3>
       <ol className="space-y-1">
         {sorted.map((p, i) => (
           <li key={p.id} className="flex items-center justify-between text-sm">

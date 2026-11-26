@@ -2,4 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
-body { @apply bg-amber-50 text-stone-800; }
+body {
+  @apply bg-amber-50 text-stone-800 font-hand;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255,255,255,0.6) 0, transparent 40%),
+    radial-gradient(circle at 80% 70%, rgba(255,255,255,0.5) 0, transparent 40%);
+}
+
+@layer components {
+  .sketch-card {
+    @apply bg-white border-2 border-stone-800 rounded-2xl shadow-sketch;
+    border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  }
+  .sketch-btn {
+    @apply border-2 border-stone-800 font-bold shadow-sketchSm transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none;
+    border-radius: 15px 225px 15px 255px / 225px 15px 255px 15px;
+  }
+  .sketch-input {
+    @apply border-2 border-stone-800 bg-white px-4 py-2 focus:outline-none focus:ring-2 focus:ring-amber-400;
+    border-radius: 225px 15px 255px 15px / 15px 255px 15px 225px;
+  }
+}
+
+canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+@media (max-width: 640px) {
+  .sketch-card { border-radius: 18px 6px 20px 8px / 8px 20px 6px 18px; }
+}

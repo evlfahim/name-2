@@ -17,9 +17,9 @@ export default function Timer({ roundSeconds, round, totalRounds, phase, roundSt
   const urgent = remaining <= 10 && phase === 'playing';
 
   return (
-    <div className="flex items-center justify-between bg-white rounded-2xl border-2 border-stone-800 px-4 py-2">
+    <div className="flex items-center justify-between sketch-card px-4 py-2">
       <div className="text-sm font-bold">Round {round}/{totalRounds}</div>
-      <div className={`text-2xl font-black tabular-nums ${urgent ? 'text-red-600 animate-pulse' : ''}`}>
+      <div className={`text-3xl font-display font-bold tabular-nums ${urgent ? 'text-red-600 animate-pulse' : ''}`}>
         {phase === 'playing' ? `${remaining}s` : '—'}
       </div>
     </div>

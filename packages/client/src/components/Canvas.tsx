@@ -128,23 +128,24 @@ export default function Canvas({ strokes, isDrawer, playerId, onStrokeBatch, onU
           <div className="flex gap-1">
             {COLORS.map(c => (
               <button key={c} onClick={() => setColor(c)} aria-label={c}
-                className={`w-7 h-7 rounded-full border-2 ${color === c ? 'border-stone-800 scale-110' : 'border-stone-300'}`}
+                className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full border-2 ${color === c ? 'border-stone-800 scale-110' : 'border-stone-300'}`}
                 style={{ background: c }} />
             ))}
           </div>
-          <input type="range" min={2} max={24} value={width} onChange={e => setWidth(Number(e.target.value))} className="w-24" />
-          <button onClick={onUndo} className="px-3 py-1 rounded-lg border-2 border-stone-800 bg-white text-sm font-bold">Undo</button>
-          <button onClick={onClear} className="px-3 py-1 rounded-lg border-2 border-stone-800 bg-white text-sm font-bold">Clear</button>
+          <input type="range" min={2} max={24} value={width} onChange={e => setWidth(Number(e.target.value))} className="w-28 sm:w-24 h-2 accent-amber-500" />
+          <button onClick={onUndo} className="sketch-btn px-3 py-2 text-sm bg-white">Undo</button>
+          <button onClick={onClear} className="sketch-btn px-3 py-2 text-sm bg-white">Clear</button>
         </div>
       )}
-      <div ref={containerRef} className="flex-1 min-h-[300px] rounded-2xl border-2 border-stone-800 overflow-hidden bg-[#fffdf5]">
+      <div ref={containerRef} className="flex-1 min-h-[300px] sketch-card overflow-hidden bg-[#fffdf5]">
         <canvas
           ref={canvasRef}
-          className={`w-full h-full touch-none ${isDrawer ? 'cursor-crosshair' : 'cursor-default'}`}
+          className={`w-full h-full touch-none select-none ${isDrawer ? 'cursor-crosshair' : 'cursor-default'}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerLeave={onPointerUp}
+          onPointerCancel={onPointerUp}
         />
       </div>
     </div>
