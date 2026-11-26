@@ -21,19 +21,7 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
   const manager = new RoomManager({
     historyStore,
     onRoomUpdate: (code, ctx) => {
-      io.to(code).emit('room:update', {
-        code,
-        phase: ctx.state.phase,
-        round: ctx.state.round,
-        totalRounds: ctx.state.totalRounds,
-        drawerId: ctx.state.drawerId,
-        players: ctx.state.players,
-        scores: ctx.state.scores,
-        guessedIds: ctx.state.guessedIds,
-        chat: ctx.state.chat,
-        strokes: ctx.state.strokes,
-        leaderboard: getLeaderboardSafe(ctx)
-      });
+      io.to(code).emit('room:update', deltaPayload(ctx));
     },
     onRoundEnd: (code, ctx) => {
       io.to(code).emit('round:end', {
@@ -111,15 +99,18 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
     });
 
     socket.on('stroke:undo', ({ code }: { code: string }) => {
+      const before = manager.get(code)?.state.strokes ?? [];
       const ctx = manager.undo(code, socket.id);
       if (!ctx) return;
-      io.to(code).emit('strokes:cleared', { code, strokes: ctx.state.strokes });
+      const after = ctx.state.strokes;
+      const removedIds = before.filter(st => !after.some(a => a.id === st.id)).map(st => st.id);
+      io.to(code).emit('strokes:cleared', { code, removedIds });
     });
 
     socket.on('stroke:clear', ({ code }: { code: string }) => {
       const ctx = manager.clear(code, socket.id);
       if (!ctx) return;
-      io.to(code).emit('strokes:cleared', { code, strokes: [] });
+      io.to(code).emit('strokes:cleared', { code, cleared: true });
     });
 
     socket.on('chat:message', ({ code, text }: { code: string; text: string }) => {
@@ -176,7 +167,8 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
     });
   });
 
-  function lobbyPayload(ctx: any) {
+  function deltaPayload(ctx: any) {
+    // Deltas only: chat and strokes are sent via dedicated events (chat:message, stroke:batch, strokes:cleared)
     return {
       code: ctx.state.code,
       phase: ctx.state.phase,
@@ -186,11 +178,11 @@ export function createGameServer(opts: { dbPath?: string } = {}) {
       players: ctx.state.players,
       scores: ctx.state.scores,
       guessedIds: ctx.state.guessedIds,
-      chat: ctx.state.chat,
-      strokes: ctx.state.strokes,
       leaderboard: getLeaderboardSafe(ctx)
     };
   }
+
+  const lobbyPayload = deltaPayload;
 
   return { app, httpServer, io, manager, historyStore };
 }

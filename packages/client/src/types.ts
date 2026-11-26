@@ -13,8 +13,8 @@ export interface RoomPayload {
   players: Player[];
   scores: Record<string, number>;
   guessedIds: string[];
-  chat: ChatMessage[];
-  strokes: Stroke[];
+  chat?: ChatMessage[];
+  strokes?: Stroke[];
   leaderboard?: Player[];
 }
 

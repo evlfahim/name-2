@@ -50,26 +50,43 @@ export default function App() {
       applyResync(resync);
     };
     const onUpdate = (payload: RoomPayload) => {
-      setRoom(prev => {
-        const merged = new Map<string, Stroke>();
-        for (const st of prev?.strokes ?? []) merged.set(st.id, st);
-        for (const st of payload.strokes ?? []) merged.set(st.id, st);
-        return { ...payload, code: payload.code || prev?.code || '', strokes: [...merged.values()] };
-      });
+      setRoom(prev => ({
+        ...payload,
+        code: payload.code || prev?.code || '',
+        chat: prev?.chat ?? [],
+        strokes: prev?.strokes ?? []
+      }));
     };
     const onGameStarted = ({ prompt: p, round }: { prompt: string | null; round: number }) => {
       setPrompt(p);
       setRoundStartedAt(Date.now());
-      setRoom(prev => (prev ? { ...prev, phase: 'playing', round } : prev));
+      setRoom(prev => (prev ? { ...prev, phase: 'playing', round, strokes: [], guessedIds: [] } : prev));
     };
     const onStrokeBatch = ({ strokes }: { strokes: Stroke[] }) => {
-      setRoom(prev => (prev ? { ...prev, strokes: [...prev.strokes, ...strokes] } : prev));
+      setRoom(prev => {
+        if (!prev) return prev;
+        const merged = new Map(prev.strokes.map(st => [st.id, st]));
+        for (const st of strokes) merged.set(st.id, st);
+        return { ...prev, strokes: [...merged.values()] };
+      });
     };
-    const onStrokesCleared = ({ strokes }: { strokes: Stroke[] }) => {
-      setRoom(prev => (prev ? { ...prev, strokes } : prev));
+    const onStrokesCleared = ({ removedIds, cleared }: { removedIds?: string[]; cleared?: boolean }) => {
+      setRoom(prev => {
+        if (!prev) return prev;
+        if (cleared) return { ...prev, strokes: [] };
+        if (removedIds) {
+          const rm = new Set(removedIds);
+          return { ...prev, strokes: prev.strokes.filter(st => !rm.has(st.id)) };
+        }
+        return prev;
+      });
     };
     const onChat = (msg: any) => {
-      setRoom(prev => (prev ? { ...prev, chat: [...prev.chat, msg].slice(-50) } : prev));
+      setRoom(prev => {
+        if (!prev) return prev;
+        if (prev.chat.some(m => m.id === msg.id)) return prev;
+        return { ...prev, chat: [...prev.chat, msg].slice(-50) };
+      });
     };
     const onError = ({ message }: { message: string }) => setError(message);
     const onRoundEnd = () => {
@@ -108,7 +125,12 @@ export default function App() {
   const handleStart = () => socketRef.current.emit('room:start', { code: roomCode });
   const handleStrokeBatch = (strokes: Stroke[]) => {
     // add locally (server echoes to others only)
-    setRoom(prev => (prev ? { ...prev, strokes: [...prev.strokes, ...strokes] } : prev));
+    setRoom(prev => {
+      if (!prev) return prev;
+      const merged = new Map(prev.strokes.map(st => [st.id, st]));
+      for (const st of strokes) merged.set(st.id, st);
+      return { ...prev, strokes: [...merged.values()] };
+    });
     socketRef.current.emit('stroke:batch', { code: roomCode, strokes });
   };
   const handleUndo = () => socketRef.current.emit('stroke:undo', { code: roomCode });
@@ -171,13 +193,13 @@ export default function App() {
                 </div>
               )}
               <div className="h-[52vh] sm:h-[55vh] min-h-[260px]">
-                <Canvas strokes={room.strokes} isDrawer={isDrawer} playerId={playerId ?? ''} onStrokeBatch={handleStrokeBatch} onUndo={handleUndo} onClear={handleClear} />
+                <Canvas strokes={room.strokes ?? []} isDrawer={isDrawer} playerId={playerId ?? ''} onStrokeBatch={handleStrokeBatch} onUndo={handleUndo} onClear={handleClear} />
               </div>
             </div>
             <div className="flex flex-col gap-3">
               <Scoreboard players={room.players} guessedIds={room.guessedIds} drawerId={room.drawerId} phase={phase} />
               <div className="flex-1 min-h-[200px]">
-                <Chat messages={room.chat} onSend={handleChat} onGuess={handleGuess} isDrawer={isDrawer} phase={phase} />
+                <Chat messages={room.chat ?? []} onSend={handleChat} onGuess={handleGuess} isDrawer={isDrawer} phase={phase} />
               </div>
             </div>
           </div>
