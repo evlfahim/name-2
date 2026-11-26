@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { createRoom, addPlayer, removePlayer, CORE_VERSION } from './index';
+import {
+  createRoom, addPlayer, removePlayer, setPlayerConnected, startGame,
+  rotateDrawer, endRound, nextRound, resetToLobby, addStroke, undoStroke,
+  clearStrokes, addGuess, isRoundComplete, CORE_VERSION, type RoomState
+} from './index';
+
+function roomWithPlayers(n: number, totalRounds = 3): RoomState {
+  let room = createRoom('TEST', totalRounds);
+  for (let i = 1; i <= n; i++) room = addPlayer(room, `p${i}`, `Player${i}`);
+  return room;
+}
 
 describe('core smoke test', () => {
   it('exposes a version', () => {
@@ -15,5 +25,125 @@ describe('core smoke test', () => {
     expect(room.scores['p1']).toBe(0);
     room = removePlayer(room, 'p1');
     expect(room.players).toHaveLength(1);
+  });
+});
+
+describe('lobby -> playing', () => {
+  it('requires at least 2 players to start', () => {
+    let room = createRoom('T', 3);
+    room = addPlayer(room, 'p1', 'A');
+    expect(startGame(room).phase).toBe('lobby');
+    room = addPlayer(room, 'p2', 'B');
+    room = startGame(room, { rng: () => 0 });
+    expect(room.phase).toBe('playing');
+    expect(room.round).toBe(1);
+    expect(room.drawerId).toBe('p1');
+    expect(room.prompt).toBeTruthy();
+  });
+
+  it('does not restart an in-progress game', () => {
+    let room = roomWithPlayers(2);
+    room = startGame(room, { rng: () => 0 });
+    const again = startGame(room);
+    expect(again.phase).toBe('playing');
+    expect(again.round).toBe(1);
+  });
+});
+
+describe('round rotation', () => {
+  it('rotates drawer each round and ends after totalRounds', () => {
+    let room = roomWithPlayers(3, 2);
+    room = startGame(room, { rng: () => 0 });
+    expect(room.drawerId).toBe('p1');
+    room = endRound(room);
+    expect(room.phase).toBe('round-end');
+    room = nextRound(room, { rng: () => 0 });
+    expect(room.phase).toBe('playing');
+    expect(room.round).toBe(2);
+    expect(room.drawerId).toBe('p2');
+    room = endRound(room);
+    room = nextRound(room, { rng: () => 0 });
+    expect(room.phase).toBe('game-over');
+  });
+
+  it('rotateDrawer wraps around and skips disconnected players', () => {
+    let room = roomWithPlayers(3);
+    room = startGame(room, { rng: () => 0 });
+    room = setPlayerConnected(room, 'p2', false);
+    room = rotateDrawer(room);
+    expect(room.drawerId).toBe('p3');
+    room = rotateDrawer(room);
+    expect(room.drawerId).toBe('p1');
+  });
+
+  it('removes drawer mid-round and rotates', () => {
+    let room = roomWithPlayers(3);
+    room = startGame(room, { rng: () => 0 });
+    room = removePlayer(room, 'p1');
+    expect(room.drawerId).toBe('p2');
+    expect(room.phase).toBe('playing');
+  });
+
+  it('resets to lobby when all players leave', () => {
+    let room = roomWithPlayers(2);
+    room = startGame(room, { rng: () => 0 });
+    room = removePlayer(room, 'p1');
+    room = removePlayer(room, 'p2');
+    expect(room.phase).toBe('lobby');
+    expect(room.round).toBe(0);
+  });
+});
+
+describe('strokes', () => {
+  it('only drawer can add/undo/clear strokes', () => {
+    let room = roomWithPlayers(2);
+    room = startGame(room, { rng: () => 0 });
+    const stroke = { id: 's1', playerId: 'p2', color: '#000', width: 4, points: [{ x: 1, y: 1 }] };
+    expect(addStroke(room, stroke).strokes).toHaveLength(0);
+    room = addStroke(room, { ...stroke, playerId: 'p1' });
+    expect(room.strokes).toHaveLength(1);
+    room = undoStroke(room, 'p1');
+    expect(room.strokes).toHaveLength(0);
+    room = addStroke(room, { ...stroke, playerId: 'p1' });
+    room = clearStrokes(room, 'p1');
+    expect(room.strokes).toHaveLength(0);
+  });
+});
+
+describe('guesses and round completion', () => {
+  it('flags correct guesses and detects completion', () => {
+    let room = roomWithPlayers(3);
+    room = startGame(room, { prompts: ['Cat'], rng: () => 0 });
+    expect(room.prompt).toBe('Cat');
+    room = addGuess(room, 'p2', 'cat!');
+    expect(room.guessedIds).toContain('p2');
+    room = addGuess(room, 'p2', 'cat'); // duplicate ignored
+    expect(room.guessedIds.filter(g => g === 'p2')).toHaveLength(1);
+    expect(isRoundComplete(room)).toBe(false);
+    room = addGuess(room, 'p3', 'CAT');
+    expect(isRoundComplete(room)).toBe(true);
+  });
+
+  it('ignores wrong guesses and drawer guesses', () => {
+    let room = roomWithPlayers(2);
+    room = startGame(room, { prompts: ['Cat'], rng: () => 0 });
+    room = addGuess(room, 'p2', 'dog');
+    expect(room.guessedIds).toHaveLength(0);
+    room = addGuess(room, 'p1', 'cat');
+    expect(room.guessedIds).toHaveLength(0);
+  });
+});
+
+describe('resetToLobby', () => {
+  it('resets scores and phase after game-over', () => {
+    let room = roomWithPlayers(2, 1);
+    room = startGame(room, { rng: () => 0 });
+    room = endRound(room);
+    room = nextRound(room, { rng: () => 0 });
+    expect(room.phase).toBe('game-over');
+    room = resetToLobby(room);
+    expect(room.phase).toBe('lobby');
+    expect(room.round).toBe(0);
+    expect(room.scores['p1']).toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-export const CORE_VERSION = '0.1.0';
+export const CORE_VERSION = '0.2.0';
 
 export interface Player {
   id: string;
@@ -29,9 +29,15 @@ export interface RoomState {
   totalRounds: number;
   strokes: Stroke[];
   scores: Record<string, number>;
+  guessedIds: string[];
 }
 
-/** Minimal smoke-testable core: creates a room and adds players. */
+export const DEFAULT_PROMPTS = [
+  'Cat', 'Sun', 'House', 'Airplane', 'Guitar', 'Tree', 'Pizza', 'Rocket',
+  'Umbrella', 'Fish', 'Car', 'Star', 'Moon', 'Dog', 'Bicycle', 'Flower',
+  'Mountain', 'Cloud', 'Key', 'Balloon'
+];
+
 export function createRoom(code: string, totalRounds = 3): RoomState {
   return {
     code,
@@ -42,7 +48,8 @@ export function createRoom(code: string, totalRounds = 3): RoomState {
     round: 0,
     totalRounds,
     strokes: [],
-    scores: {}
+    scores: {},
+    guessedIds: []
   };
 }
 
@@ -52,10 +59,151 @@ export function addPlayer(room: RoomState, id: string, name: string): RoomState 
   return {
     ...room,
     players: [...room.players, player],
-    scores: { ...room.scores, [id]: 0 }
+    scores: { ...room.scores, [id]: room.scores[id] ?? 0 }
   };
 }
 
 export function removePlayer(room: RoomState, id: string): RoomState {
-  return { ...room, players: room.players.filter(p => p.id !== id) };
+  const players = room.players.filter(p => p.id !== id);
+  const scores = { ...room.scores };
+  delete scores[id];
+  const guessedIds = room.guessedIds.filter(g => g !== id);
+  let next: RoomState = { ...room, players, scores, guessedIds };
+  // If the drawer left mid-round, rotate to the next remaining player.
+  if (room.phase === 'playing' && room.drawerId === id) {
+    next = rotateDrawer(next);
+  }
+  // If the room emptied, reset to lobby.
+  if (players.length === 0) {
+    next = { ...next, phase: 'lobby', drawerId: null, prompt: null, round: 0, strokes: [], guessedIds: [] };
+  }
+  return next;
+}
+
+export function setPlayerConnected(room: RoomState, id: string, connected: boolean): RoomState {
+  return {
+    ...room,
+    players: room.players.map(p => (p.id === id ? { ...p, connected } : p))
+  };
+}
+
+function pickPrompt(room: RoomState, prompts: string[], rng: () => number): string {
+  const pool = prompts.length > 0 ? prompts : DEFAULT_PROMPTS;
+  const idx = Math.floor(rng() * pool.length) % pool.length;
+  return pool[idx];
+}
+
+/** Start the game from the lobby. Requires at least 2 players. */
+export function startGame(
+  room: RoomState,
+  opts: { prompts?: string[]; rng?: () => number } = {}
+): RoomState {
+  if (room.phase !== 'lobby') return room;
+  if (room.players.length < 2) return room;
+  const rng = opts.rng ?? Math.random;
+  const drawer = room.players[0];
+  return {
+    ...room,
+    phase: 'playing',
+    round: 1,
+    drawerId: drawer.id,
+    prompt: pickPrompt(room, opts.prompts ?? DEFAULT_PROMPTS, rng),
+    strokes: [],
+    guessedIds: []
+  };
+}
+
+/** Rotate the drawer to the next connected player (wraps around). */
+export function rotateDrawer(room: RoomState): RoomState {
+  const eligible = room.players.filter(p => p.connected);
+  if (eligible.length === 0) return { ...room, drawerId: null };
+  const currentIdx = eligible.findIndex(p => p.id === room.drawerId);
+  const next = eligible[(currentIdx + 1) % eligible.length];
+  return { ...room, drawerId: next.id };
+}
+
+/** End the current round (timer expiry or all guessed). */
+export function endRound(room: RoomState): RoomState {
+  if (room.phase !== 'playing') return room;
+  return { ...room, phase: 'round-end' };
+}
+
+/** Advance from round-end to the next round, or to game-over. */
+export function nextRound(
+  room: RoomState,
+  opts: { prompts?: string[]; rng?: () => number } = {}
+): RoomState {
+  if (room.phase !== 'round-end') return room;
+  if (room.round >= room.totalRounds) {
+    return { ...room, phase: 'game-over', drawerId: null, prompt: null };
+  }
+  const rng = opts.rng ?? Math.random;
+  const rotated = rotateDrawer(room);
+  return {
+    ...rotated,
+    phase: 'playing',
+    round: room.round + 1,
+    prompt: pickPrompt(room, opts.prompts ?? DEFAULT_PROMPTS, rng),
+    strokes: [],
+    guessedIds: []
+  };
+}
+
+/** Reset a finished game back to the lobby. */
+export function resetToLobby(room: RoomState): RoomState {
+  if (room.phase !== 'game-over') return room;
+  return {
+    ...room,
+    phase: 'lobby',
+    round: 0,
+    drawerId: null,
+    prompt: null,
+    strokes: [],
+    guessedIds: [],
+    players: room.players.map(p => ({ ...p, score: 0 })),
+    scores: Object.fromEntries(room.players.map(p => [p.id, 0]))
+  };
+}
+
+export function addStroke(room: RoomState, stroke: Stroke): RoomState {
+  if (room.phase !== 'playing') return room;
+  if (stroke.playerId !== room.drawerId) return room;
+  return { ...room, strokes: [...room.strokes, stroke] };
+}
+
+export function undoStroke(room: RoomState, playerId: string): RoomState {
+  if (room.phase !== 'playing') return room;
+  if (playerId !== room.drawerId) return room;
+  const strokes = [...room.strokes];
+  // Remove the most recent stroke by this player.
+  for (let i = strokes.length - 1; i >= 0; i--) {
+    if (strokes[i].playerId === playerId) {
+      strokes.splice(i, 1);
+      return { ...room, strokes };
+    }
+  }
+  return room;
+}
+
+export function clearStrokes(room: RoomState, playerId: string): RoomState {
+  if (room.phase !== 'playing') return room;
+  if (playerId !== room.drawerId) return room;
+  return { ...room, strokes: [] };
+}
+
+export function addGuess(room: RoomState, playerId: string, guess: string): RoomState {
+  if (room.phase !== 'playing') return room;
+  if (playerId === room.drawerId) return room;
+  if (!room.prompt) return room;
+  const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '');
+  if (norm(guess) !== norm(room.prompt)) return room;
+  if (room.guessedIds.includes(playerId)) return room;
+  return { ...room, guessedIds: [...room.guessedIds, playerId] };
+}
+
+export function isRoundComplete(room: RoomState): boolean {
+  if (room.phase !== 'playing') return false;
+  const guessers = room.players.filter(p => p.id !== room.drawerId);
+  if (guessers.length === 0) return false;
+  return guessers.every(p => room.guessedIds.includes(p.id));
 }
